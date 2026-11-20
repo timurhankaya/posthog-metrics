@@ -1,9 +1,40 @@
 {
     "name": "posthog-metrics",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Pulls yesterday's unique visitors from PostHog into ADEM.",
-    "capabilities": ["state.read", "state.write"],
+    "capabilities": [
+        "state.read",
+        "state.write"
+    ],
     "jobs": [
-        {"key": "pull-daily", "schedule": "15 3 * * *", "description": "Yesterday's unique visitors from PostHog's Query API"}
-    ]
+        {
+            "key": "pull-daily",
+            "schedule": "15 3 * * *",
+            "description": "Yesterday's unique visitors from PostHog's Query API"
+        }
+    ],
+    "runner": {
+        "entrypoint": [
+            "php",
+            "run.php"
+        ],
+        "secrets": [
+            {
+                "key": "POSTHOG_API_KEY",
+                "description": "PostHog personal API key with query read access"
+            },
+            {
+                "key": "POSTHOG_HOST",
+                "description": "PostHog host, e.g. https://eu.posthog.com"
+            },
+            {
+                "key": "POSTHOG_PROJECT_ID",
+                "description": "PostHog project id"
+            },
+            {
+                "key": "PROOF_CANARY",
+                "description": "A non-secret random value used once to prove secrets stay in memory; the code never reads it"
+            }
+        ]
+    }
 }
