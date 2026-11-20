@@ -78,6 +78,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
 
 $call = json_decode($body, true);
 if (($call['type'] ?? null) !== 'job' || ($call['key'] ?? null) !== 'pull-daily') {
+    @mkdir(dirname(__DIR__).'/storage', 0700, true);
+    @file_put_contents(dirname(__DIR__).'/storage/error.log', gmdate('c').' unknown call: '.substr(json_encode(['type' => $call['type'] ?? null, 'key' => $call['key'] ?? null, 'keys' => is_array($call) ? array_keys($call) : gettype($call)]), 0, 300).PHP_EOL, FILE_APPEND | LOCK_EX);
     answer(200, ['ok' => false, 'error' => 'unknown call']);
 }
 
