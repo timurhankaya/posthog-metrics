@@ -50,14 +50,18 @@ function verified(string $secret, string $id, string $timestamp, string $signatu
 function http_json(string $method, string $url, array $headers, ?string $body, int $timeout = 5): array
 {
     $curl = curl_init($url);
-    curl_setopt_array($curl, [
+    // Options are added by key: spreading an int-keyed array renumbers the keys and drops the option.
+    $options = [
         CURLOPT_CUSTOMREQUEST => $method,
         CURLOPT_HTTPHEADER => $headers,
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CONNECTTIMEOUT => 3,
         CURLOPT_TIMEOUT => $timeout,
-        ...($body === null ? [] : [CURLOPT_POSTFIELDS => $body]),
-    ]);
+    ];
+    if ($body !== null) {
+        $options[CURLOPT_POSTFIELDS] = $body;
+    }
+    curl_setopt_array($curl, $options);
     $response = curl_exec($curl);
     $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
     curl_close($curl);
