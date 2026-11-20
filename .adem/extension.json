@@ -1,0 +1,9 @@
+{
+    "name": "posthog-metrics",
+    "version": "1.0.0",
+    "description": "Pulls yesterday's unique visitors from PostHog into ADEM.",
+    "capabilities": ["state.read", "state.write"],
+    "jobs": [
+        {"key": "pull-daily", "schedule": "15 3 * * *", "description": "Yesterday's unique visitors from PostHog's Query API"}
+    ]
+}
