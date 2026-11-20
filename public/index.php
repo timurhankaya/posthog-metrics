@@ -62,7 +62,7 @@ function http_json(string $method, string $url, array $headers, ?string $body, i
     $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
     curl_close($curl);
     if ($response === false || $status < 200 || $status >= 300) {
-        throw new RuntimeException("{$method} {$url} answered {$status}");
+        throw new RuntimeException("{$method} {$url} answered {$status}: ".substr((string) $response, 0, 200));
     }
 
     return json_decode((string) $response, true) ?? [];
@@ -105,6 +105,9 @@ try {
         ['Authorization: Bearer '.$token, 'Content-Type: application/json', 'Accept: application/json'],
         json_encode(['value' => ['value' => $value, 'day' => $day, 'invocation' => $call['id']]]));
 } catch (Throwable $exception) {
+    // The message names the failed step and its HTTP status, never a key or token.
+    @mkdir(dirname(__DIR__).'/storage', 0700, true);
+    @file_put_contents(dirname(__DIR__).'/storage/error.log', gmdate('c').' '.$call['id'].' '.substr($exception->getMessage(), 0, 500).PHP_EOL, FILE_APPEND | LOCK_EX);
     answer(200, ['ok' => false, 'error' => substr($exception->getMessage(), 0, 200)]);
 }
 
