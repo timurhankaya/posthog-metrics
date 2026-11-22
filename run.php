@@ -40,12 +40,25 @@ function http_json(string $method, string $url, array $headers, ?string $body, i
 }
 
 $call = json_decode((string) stream_get_contents(STDIN), true);
+$adem = rtrim((string) getenv('ADEM_URL'), '/').'/api/extensions/v1/state/'.STATE_KEY;
+$auth = ['Authorization: Bearer '.getenv('ADEM_EXTENSION_TOKEN'), 'Content-Type: application/json', 'Accept: application/json'];
+
+if (($call['type'] ?? null) === 'tool' && ($call['key'] ?? null) === 'daily-pageviews') {
+    try {
+        $stored = http_json('GET', $adem, $auth, null)['data']['value'] ?? [];
+    } catch (RuntimeException $missing) {
+        answer(false, 'no value stored yet: '.substr($missing->getMessage(), 0, 150));
+    }
+    if (! is_int($stored['value'] ?? null)) {
+        answer(false, 'no value stored yet');
+    }
+    echo json_encode(['ok' => true, 'output' => ['day' => $stored['day'] ?? null, 'unique_visitors' => $stored['value']]]);
+    exit(0);
+}
+
 if (($call['type'] ?? null) !== 'job' || ($call['key'] ?? null) !== 'pull-daily') {
     answer(false, 'unknown call');
 }
-
-$adem = rtrim((string) getenv('ADEM_URL'), '/').'/api/extensions/v1/state/'.STATE_KEY;
-$auth = ['Authorization: Bearer '.getenv('ADEM_EXTENSION_TOKEN'), 'Content-Type: application/json', 'Accept: application/json'];
 
 try {
     // Delivery is at least once: a call already written to state is answered ok without running again.

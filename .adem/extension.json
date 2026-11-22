@@ -1,6 +1,6 @@
 {
     "name": "posthog-metrics",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "Pulls yesterday's unique visitors from PostHog into ADEM.",
     "capabilities": [
         "state.read",
@@ -62,5 +62,16 @@
                 "actions": []
             }
         ]
-    }
+    },
+    "tools": [
+        {
+            "key": "daily-pageviews",
+            "description": "Yesterday's unique visitors from PostHog (distinct people with a $pageview), as the last pull-daily job stored them: the day and the count. Fails when no pull has stored a value yet.",
+            "input": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }
+        }
+    ]
 }
