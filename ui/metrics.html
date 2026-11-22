@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PostHog metrics</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 20px; color: #1c1917; background: #fff; }
+  .value { font-size: 40px; font-weight: 600; margin: 4px 0; }
+  .muted { color: #78716c; font-size: 13px; }
+  button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #d6d3d1; background: #fafaf9; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+</style>
+<p class="muted">Dünkü tekil ziyaretçi</p>
+<p class="value" id="value">—</p>
+<p class="muted" id="day">Veri bekleniyor…</p>
+<p><button id="pull" disabled>Şimdi çek</button> <span class="muted" id="status"></span></p>
+<script>
+  const KEY = 'daily.unique_visitors';
+  const $ = (id) => document.getElementById(id);
+  window.addEventListener('message', (event) => {
+    if (!event.data || event.data.type !== 'adem.bridge' || !event.ports[0]) return;
+    const port = event.ports[0];
+    const waiting = new Map();
+    let next = 0;
+    port.onmessage = (answer) => { const done = waiting.get(answer.data.id); if (done) { waiting.delete(answer.data.id); done(answer.data); } };
+    const ask = (type, key) => new Promise((resolve) => { const id = String(++next); waiting.set(id, resolve); port.postMessage({ id, type, key }); });
+    const read = () => ask('state.get', KEY).then((answer) => {
+      if (!answer.ok) { $('day').textContent = answer.error === 'not_found' ? 'Henüz veri yok.' : 'Okunamadı: ' + answer.error; return; }
+      $('value').textContent = answer.value.value ?? '—';
+      $('day').textContent = (answer.value.day ?? '—') + ' · güncellendi ' + (answer.updated_at ?? '—');
+    });
+    read();
+    $('pull').disabled = false;
+    $('pull').onclick = () => {
+      $('pull').disabled = true;
+      ask('action.run', 'pull-daily').then((answer) => {
+        $('status').textContent = answer.ok ? 'Koşu #' + answer.run.id + ': ' + answer.run.status : ({ forbidden: 'Yalnız owner başlatabilir.', busy: 'Zaten sırada ya da çalışıyor.' })[answer.error] ?? 'Başlatılamadı: ' + answer.error;
+        $('pull').disabled = false;
+        setTimeout(read, 5000);
+      });
+    };
+  });
+</script>
+</html>
