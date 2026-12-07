@@ -2,41 +2,195 @@
 <html lang="tr">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PostHog metrics</title>
+<title>PostHog metrikleri</title>
 <style>
-  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 20px; color: #1c1917; background: #fff; }
-  .value { font-size: 40px; font-weight: 600; margin: 4px 0; }
-  .muted { color: #78716c; font-size: 13px; }
-  button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #d6d3d1; background: #fafaf9; cursor: pointer; }
+  :root {
+    color-scheme: light;
+    --bg: #f8f9fa; --card: #ffffff; --text: #242424; --text-2: #666666; --border: #e5e5e5; --grid: #ededed;
+    --series: #b63217; --series-soft: rgba(182, 50, 23, .08); --bar: #f0f0f0; --focus: #b63217; --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #121212; --card: #1e1e1e; --text: #e4e4e4; --text-2: #a1a19a; --border: #2f302d; --grid: #2a2a2a;
+      --series: #ff5533; --series-soft: rgba(255, 85, 51, .10); --bar: #2a2a2a; --focus: #ff5533;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: var(--bg); color: var(--text);
+    font: 14px/1.5 'Instrument Sans', ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  h2 { font-size: 14px; font-weight: 600; margin: 0; }
+  .muted { color: var(--text-2); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .head .when { margin: 2px 0 0; }
+  button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--bar); }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   button:disabled { opacity: .5; cursor: default; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .tile .label { color: var(--text-2); font-size: 13px; }
+  .tile .value { font-size: 28px; font-weight: 600; line-height: 1.2; margin: 4px 0; }
+  .tile .delta { font-size: 12px; color: var(--text-2); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .chart { position: relative; }
+  svg { display: block; width: 100%; height: 220px; overflow: visible; }
+  .axis { fill: var(--text-2); font-size: 11px; }
+  .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 10px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.08); transform: translate(-50%, -110%); }
+  .tip[hidden] { display: none; }
+  .link { background: none; border: 0; padding: 0; color: var(--text-2); text-decoration: underline; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 500; color: var(--text-2); padding: 6px 0; border-bottom: 1px solid var(--border); }
+  td { padding: 7px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; width: 72px; }
+  .path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .meter { height: 4px; border-radius: 2px; background: var(--bar); margin-top: 4px; }
+  .meter i { display: block; height: 100%; border-radius: 2px; background: var(--series); }
+  .empty { padding: 24px 0; text-align: center; }
 </style>
-<p class="muted">Dünkü tekil ziyaretçi</p>
-<p class="value" id="value">—</p>
-<p class="muted" id="day">Veri bekleniyor…</p>
-<p><button id="pull" disabled>Şimdi çek</button> <span class="muted" id="status"></span></p>
+
+<div class="head">
+  <div>
+    <h2>Site trafiği</h2>
+    <p class="muted when" id="when">Veri bekleniyor…</p>
+  </div>
+  <div><span class="muted" id="status" role="status"></span> <button id="pull" disabled>Şimdi güncelle</button></div>
+</div>
+
+<div class="tiles">
+  <div class="card tile"><div class="label">Tekil ziyaretçi</div><div class="value" id="t-visitors">—</div><div class="delta" id="d-visitors"></div></div>
+  <div class="card tile"><div class="label">Sayfa görüntüleme</div><div class="value" id="t-pageviews">—</div><div class="delta" id="d-pageviews"></div></div>
+  <div class="card tile"><div class="label">Oturum</div><div class="value" id="t-sessions">—</div><div class="delta" id="d-sessions"></div></div>
+</div>
+
+<div class="card">
+  <div class="chart-head">
+    <h2>Son 30 gün · tekil ziyaretçi</h2>
+    <button class="link" id="toggle" aria-expanded="false">Tablo olarak göster</button>
+  </div>
+  <div class="chart" id="chart"><p class="muted empty">Henüz veri yok.</p></div>
+  <div id="table" hidden></div>
+</div>
+
+<div class="grid2">
+  <div class="card"><div class="chart-head"><h2>En çok ziyaret edilen sayfalar</h2><span class="muted" id="pages-day"></span></div><div id="pages"><p class="muted empty">Henüz veri yok.</p></div></div>
+  <div class="card"><div class="chart-head"><h2>Trafik kaynakları</h2><span class="muted" id="sources-day"></span></div><div id="sources"><p class="muted empty">Henüz veri yok.</p></div></div>
+</div>
+
 <script>
-  const KEY = 'daily.unique_visitors';
+  const KEYS = { series: 'daily.series', pages: 'daily.top_pages', sources: 'daily.sources' };
   const $ = (id) => document.getElementById(id);
+  const nf = new Intl.NumberFormat('tr-TR');
+  const num = (v) => Number.isInteger(v) ? nf.format(v) : '—';
+  const dayLabel = (d) => d ? new Date(d + 'T00:00:00Z').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long', timeZone: 'UTC' }) : '—';
+  const short = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+  // Change against the same weekday a week earlier; no figure when either day is missing.
+  function delta(days, field) {
+    const now = days.at(-1)?.[field], before = days.at(-8)?.[field];
+    if (!Number.isInteger(now) || !Number.isInteger(before) || before === 0) return '';
+    const pct = Math.round((now - before) / before * 100);
+    return (pct > 0 ? '▲ +' : pct < 0 ? '▼ ' : '') + pct + '% · geçen hafta aynı gün ' + nf.format(before);
+  }
+
+  let lastDays = null;
+  window.addEventListener('resize', () => { if (lastDays && !$('chart').hidden) chart(lastDays); });
+
+  function chart(days) {
+    const W = Math.max(320, $('chart').clientWidth || 640), H = 220, L = 40, R = 8, T = 10, B = 24;
+    const vals = days.map((d) => d.visitors).filter(Number.isInteger);
+    if (vals.length < 2) { $('chart').innerHTML = '<p class="muted empty">Grafik için en az iki gün gerekir.</p>'; return; }
+    const max = Math.max(...vals), step = Math.pow(10, Math.floor(Math.log10(max || 1))), top = Math.ceil(max / step) * step || 1;
+    const x = (i) => L + i * (W - L - R) / (days.length - 1), y = (v) => T + (H - T - B) * (1 - v / top);
+    const ticks = [0, top / 2, top];
+    let line = '', area = '';
+    lastDays = days;
+    // A day without data breaks the line instead of being drawn as zero.
+    let pen = 'M';
+    days.forEach((d, i) => { if (Number.isInteger(d.visitors)) { line += pen + x(i).toFixed(1) + ' ' + y(d.visitors).toFixed(1); pen = 'L'; } else { pen = 'M'; } });
+    const firstI = days.findIndex((d) => Number.isInteger(d.visitors)), lastI = days.length - 1;
+    area = days.every((d) => Number.isInteger(d.visitors)) ? line + `L${x(lastI)} ${y(0)}L${x(firstI)} ${y(0)}Z` : '';
+    const labels = [0, Math.floor((days.length - 1) / 2), days.length - 1];
+    $('chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Son 30 günün tekil ziyaretçi grafiği">
+      ${ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)" stroke-width="1" vector-effect="non-scaling-stroke"/><text class="axis" x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${nf.format(t)}</text>`).join('')}
+      ${labels.map((i) => `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === days.length - 1 ? 'end' : 'middle'}">${short(days[i].day)}</text>`).join('')}
+      <path d="${area}" fill="var(--series-soft)"/>
+      <path d="${line}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+      <line id="cross" y1="${T}" y2="${H - B}" stroke="var(--text-2)" stroke-width="1" vector-effect="non-scaling-stroke" visibility="hidden"/>
+      <circle id="dot" r="4" fill="var(--series)" stroke="var(--card)" stroke-width="2" visibility="hidden"/>
+      <rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent" id="hit"/>
+    </svg><div class="tip" id="tip" hidden></div>`;
+    const svg = $('chart').querySelector('svg');
+    const show = (clientX) => {
+      const box = svg.getBoundingClientRect(), vx = (clientX - box.left) / box.width * W;
+      const i = Math.max(0, Math.min(days.length - 1, Math.round((vx - L) / (W - L - R) * (days.length - 1)))), d = days[i];
+      const px = x(i) / W * box.width;
+      $('cross').setAttribute('x1', x(i)); $('cross').setAttribute('x2', x(i)); $('cross').setAttribute('visibility', 'visible');
+      if (Number.isInteger(d.visitors)) { $('dot').setAttribute('cx', x(i)); $('dot').setAttribute('cy', y(d.visitors)); $('dot').setAttribute('visibility', 'visible'); }
+      $('tip').innerHTML = `<b>${short(d.day)}</b> · ${num(d.visitors)} ziyaretçi<br><span class="muted">${num(d.pageviews)} görüntüleme · ${num(d.sessions)} oturum</span>`;
+      $('tip').style.left = px + 'px'; $('tip').style.top = (Number.isInteger(d.visitors) ? y(d.visitors) / H * box.height : 40) + 'px';
+      $('tip').hidden = false;
+    };
+    $('hit').addEventListener('pointermove', (e) => show(e.clientX));
+    $('hit').addEventListener('pointerleave', () => { $('tip').hidden = true; $('cross').setAttribute('visibility', 'hidden'); $('dot').setAttribute('visibility', 'hidden'); });
+    $('table').innerHTML = `<table><thead><tr><th>Gün</th><th class="num">Ziyaretçi</th><th class="num">Görüntüleme</th><th class="num">Oturum</th></tr></thead><tbody>${
+      days.slice().reverse().map((d) => `<tr><td>${short(d.day)}</td><td class="num">${num(d.visitors)}</td><td class="num">${num(d.pageviews)}</td><td class="num">${num(d.sessions)}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  function ranked(target, rows, label, value) {
+    const list = Array.isArray(rows) ? rows.filter((r) => Number.isInteger(r[value])) : [];
+    if (!list.length) { $(target).innerHTML = '<p class="muted empty">Bu gün için kayıt yok.</p>'; return; }
+    const max = Math.max(...list.map((r) => r[value]));
+    $(target).innerHTML = `<table><thead><tr><th>${label}</th><th class="num">Ziyaretçi</th></tr></thead><tbody>${list.map((r) =>
+      `<tr><td><span class="path" title="${esc(r.name)}">${r.name === '$direct' ? 'Doğrudan' : esc(r.name)}</span><div class="meter"><i style="width:${(r[value] / max * 100).toFixed(1)}%"></i></div></td><td class="num">${nf.format(r[value])}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  function render(state) {
+    const series = state.series?.value?.days;
+    if (Array.isArray(series) && series.length) {
+      const last = series.at(-1);
+      $('when').textContent = dayLabel(last.day) + (state.series.updated_at ? ' · güncellendi ' + new Date(state.series.updated_at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+      for (const f of ['visitors', 'pageviews', 'sessions']) { $('t-' + f).textContent = num(last[f]); $('d-' + f).textContent = delta(series, f); }
+      chart(series);
+    } else {
+      $('when').textContent = state.series?.error === 'not_found' || !state.series ? 'Henüz veri yok. İlk güncelleme her gün 03:15 UTC\'de çalışır.' : 'Okunamadı: ' + state.series.error;
+    }
+    const pages = state.pages?.value, sources = state.sources?.value;
+    if (pages) { $('pages-day').textContent = short(pages.day); ranked('pages', pages.rows, 'Sayfa', 'visitors'); }
+    if (sources) { $('sources-day').textContent = short(sources.day); ranked('sources', sources.rows, 'Kaynak', 'visitors'); }
+  }
+
+  $('toggle').onclick = () => {
+    const open = $('table').hidden;
+    $('table').hidden = !open; $('chart').hidden = open;
+    $('toggle').textContent = open ? 'Grafik olarak göster' : 'Tablo olarak göster';
+    $('toggle').setAttribute('aria-expanded', String(open));
+  };
+
   window.addEventListener('message', (event) => {
     if (!event.data || event.data.type !== 'adem.bridge' || !event.ports[0]) return;
-    const port = event.ports[0];
-    const waiting = new Map();
+    const port = event.ports[0], waiting = new Map();
     let next = 0;
     port.onmessage = (answer) => { const done = waiting.get(answer.data.id); if (done) { waiting.delete(answer.data.id); done(answer.data); } };
     const ask = (type, key) => new Promise((resolve) => { const id = String(++next); waiting.set(id, resolve); port.postMessage({ id, type, key }); });
-    const read = () => ask('state.get', KEY).then((answer) => {
-      if (!answer.ok) { $('day').textContent = answer.error === 'not_found' ? 'Henüz veri yok.' : 'Okunamadı: ' + answer.error; return; }
-      $('value').textContent = answer.value.value ?? '—';
-      $('day').textContent = (answer.value.day ?? '—') + ' · güncellendi ' + (answer.updated_at ?? '—');
-    });
+    const read = async () => {
+      const entries = await Promise.all(Object.entries(KEYS).map(async ([name, key]) => [name, await ask('state.get', key)]));
+      const state = {};
+      for (const [name, a] of entries) state[name] = a.ok ? a : { error: a.error };
+      render(state);
+    };
     read();
     $('pull').disabled = false;
     $('pull').onclick = () => {
-      $('pull').disabled = true;
-      ask('action.run', 'pull-daily').then((answer) => {
-        $('status').textContent = answer.ok ? 'Koşu #' + answer.run.id + ': ' + answer.run.status : ({ forbidden: 'Yalnız owner başlatabilir.', busy: 'Zaten sırada ya da çalışıyor.' })[answer.error] ?? 'Başlatılamadı: ' + answer.error;
-        $('pull').disabled = false;
-        setTimeout(read, 5000);
+      $('pull').disabled = true; $('status').textContent = 'Güncelleniyor…';
+      ask('action.run', 'pull-daily').then((a) => {
+        $('status').textContent = a.ok ? 'Sıraya alındı.' : ({ forbidden: 'Yalnız workspace sahibi güncelleyebilir.', busy: 'Güncelleme zaten sürüyor.' })[a.error] ?? 'Başlatılamadı: ' + a.error;
+        setTimeout(() => { read().then(() => { $('pull').disabled = false; if (a.ok) $('status').textContent = ''; }); }, 6000);
       });
     };
   });

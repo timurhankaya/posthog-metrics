@@ -1,7 +1,7 @@
 {
     "name": "posthog-metrics",
-    "version": "1.3.0",
-    "description": "Pulls yesterday's unique visitors from PostHog into ADEM.",
+    "version": "1.4.0",
+    "description": "Pulls PostHog site traffic into ADEM: yesterday's visitors, pageviews and sessions over 30 days, top pages and traffic sources.",
     "capabilities": [
         "state.read",
         "state.write"
@@ -10,7 +10,7 @@
         {
             "key": "pull-daily",
             "schedule": "15 3 * * *",
-            "description": "Yesterday's unique visitors from PostHog's Query API"
+            "description": "Yesterday's traffic and the last 30 days from PostHog's Query API"
         }
     ],
     "runner": {
@@ -44,7 +44,9 @@
                 "title": "PostHog metrikleri",
                 "file": "ui/metrics.html",
                 "state": [
-                    "daily.unique_visitors"
+                    "daily.series",
+                    "daily.top_pages",
+                    "daily.sources"
                 ],
                 "actions": [
                     "pull-daily"
@@ -57,7 +59,7 @@
                 "title": "Dünkü tekil ziyaretçi",
                 "file": "ui/widget.html",
                 "state": [
-                    "daily.unique_visitors"
+                    "daily.series"
                 ],
                 "actions": []
             }

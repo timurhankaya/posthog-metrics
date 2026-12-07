@@ -1,21 +1,41 @@
 <!doctype html>
 <html lang="tr">
 <meta charset="utf-8">
-<title>Daily visitors</title>
-<style>body { font: 14px/1.4 system-ui, sans-serif; margin: 0; padding: 16px; color: #1c1917; background: #fff; } .value { font-size: 32px; font-weight: 600; } .muted { color: #78716c; font-size: 12px; }</style>
-<p class="muted">Dünkü tekil ziyaretçi</p>
+<title>Dünkü tekil ziyaretçi</title>
+<style>
+  :root { color-scheme: light; --card: #ffffff; --text: #242424; --text-2: #666666; --series: #b63217; --series-soft: rgba(182, 50, 23, .08); }
+  @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --card: #1e1e1e; --text: #e4e4e4; --text-2: #a1a19a; --series: #ff5533; --series-soft: rgba(255, 85, 51, .12); } }
+  body { margin: 0; padding: 16px; background: var(--card); color: var(--text); font: 14px/1.4 'Instrument Sans', ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .muted { color: var(--text-2); font-size: 12px; margin: 0; }
+  .value { font-size: 32px; font-weight: 600; line-height: 1.2; margin: 4px 0 2px; }
+  svg { display: block; width: 100%; height: 40px; margin-top: 10px; }
+</style>
+<p class="muted" id="day">Veri bekleniyor…</p>
 <p class="value" id="value">—</p>
-<p class="muted" id="day"></p>
+<p class="muted" id="delta"></p>
+<div id="spark"></div>
 <script>
+  const nf = new Intl.NumberFormat('tr-TR');
   window.addEventListener('message', (event) => {
     if (!event.data || event.data.type !== 'adem.bridge' || !event.ports[0]) return;
     const port = event.ports[0];
     port.onmessage = (answer) => {
-      if (!answer.data.ok) { document.getElementById('day').textContent = answer.data.error === 'not_found' ? 'Henüz veri yok.' : answer.data.error; return; }
-      document.getElementById('value').textContent = answer.data.value.value ?? '—';
-      document.getElementById('day').textContent = answer.data.value.day ?? '';
+      const days = answer.data.ok ? answer.data.value?.days : null;
+      if (!Array.isArray(days) || !days.length) { document.getElementById('day').textContent = answer.data.error && answer.data.error !== 'not_found' ? 'Okunamadı: ' + answer.data.error : 'Henüz veri yok.'; return; }
+      const last = days.at(-1), before = days.at(-8)?.visitors;
+      document.getElementById('day').textContent = new Date(last.day + 'T00:00:00Z').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long', timeZone: 'UTC' });
+      document.getElementById('value').textContent = Number.isInteger(last.visitors) ? nf.format(last.visitors) : '—';
+      if (Number.isInteger(last.visitors) && Number.isInteger(before) && before > 0) {
+        const pct = Math.round((last.visitors - before) / before * 100);
+        document.getElementById('delta').textContent = (pct > 0 ? '▲ +' : pct < 0 ? '▼ ' : '') + pct + '% · geçen hafta aynı gün';
+      }
+      const pts = days.map((d, i) => [i, d.visitors]).filter(([, v]) => Number.isInteger(v));
+      if (pts.length < 2) return;
+      const max = Math.max(...pts.map(([, v]) => v)) || 1, n = days.length - 1;
+      const path = pts.map(([i, v], k) => (k ? 'L' : 'M') + (i / n * 200).toFixed(1) + ' ' + (38 - v / max * 34).toFixed(1)).join('');
+      document.getElementById('spark').innerHTML = `<svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path d="${path}L200 40L0 40Z" fill="var(--series-soft)"/><path d="${path}" fill="none" stroke="var(--series)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
     };
-    port.postMessage({ id: '1', type: 'state.get', key: 'daily.unique_visitors' });
+    port.postMessage({ id: '1', type: 'state.get', key: 'daily.series' });
   });
 </script>
 </html>
